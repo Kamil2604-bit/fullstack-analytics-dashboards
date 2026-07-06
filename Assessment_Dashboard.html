@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Full-Stack Student Assessment Portfolio</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; color: #333; }
+        h1, h2 { text-align: center; color: #2c3e50; }
+        
+        .upload-section { background: #fff; padding: 20px; text-align: center; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; border: 2px dashed #bdc3c7; }
+        .upload-section input[type="file"] { padding: 10px; font-size: 16px; cursor: pointer; }
+        
+        .search-container { max-width: 1200px; margin: 0 auto 20px auto; display: none; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); display: flex; gap: 15px; align-items: center; justify-content: center;}
+        .search-box { width: 60%; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 5px; }
+        .btn-search { padding: 12px 25px; font-size: 16px; background-color: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-search:hover { background-color: #2980b9; }
+
+        .action-container { display: none; justify-content: flex-end; gap: 10px; margin-bottom: 20px; max-width: 1200px; margin-left: auto; margin-right: auto; }
+        .btn-action { padding: 10px 15px; font-size: 14px; font-weight: bold; border: none; border-radius: 5px; cursor: pointer; color: white; }
+        .btn-pdf { background-color: #e74c3c; }
+        .btn-excel { background-color: #27ae60; }
+
+        .kpi-container { display: none; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .kpi-card { background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); text-align: center; }
+        .kpi-card h3 { margin: 0; font-size: 13px; color: #7f8c8d; text-transform: uppercase; }
+        .kpi-card p { margin: 10px 0 0; font-size: 26px; font-weight: bold; color: #2c3e50; }
+        .kpi-card.highlight p { color: #27ae60; }
+        .kpi-card.danger p { color: #e74c3c; }
+
+        .dashboard { display: none; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 1200px; margin: 0 auto; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .full-width { grid-column: span 2; }
+        
+        .student-profile-card { background: #eef2f7; border-left: 5px solid #2980b9; padding: 15px; margin-bottom: 15px; border-radius: 4px; display: flex; justify-content: space-between; align-items: center;}
+        .student-kpi-row { display: flex; gap: 15px; margin-top: 15px; margin-bottom: 20px; }
+        .stud-kpi { flex: 1; background: #fff; border: 1px solid #ddd; border-radius: 5px; padding: 10px; text-align: center; }
+        .stud-kpi h4 { margin: 0; font-size: 12px; color: #7f8c8d; text-transform: uppercase; }
+        .stud-kpi p { margin: 5px 0 0; font-size: 20px; font-weight: bold; color: #2c3e50; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; font-size: 14px;}
+        th { background-color: #34495e; color: white; }
+        tr:hover { background-color: #f1f1f1; }
+        .absent-row { background-color: #fde8e8; color: #c0392b; font-weight: 500; }
+        .scrollable-table { max-height: 350px; overflow-y: auto; border: 1px solid #ddd; }
+        
+        @media print {
+            body { background-color: white; margin: 0; padding: 0; }
+            .upload-section, .search-container, .action-container { display: none !important; }
+            .kpi-container, .dashboard { display: grid !important; }
+            .card { box-shadow: none; border: 1px solid #ddd; break-inside: avoid; }
+            .scrollable-table { max-height: none !important; overflow: visible !important; border: none; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Assessment Analytics (Live DB)</h1>
+    
+    <div class="upload-section">
+        <h3>Bulk Upload Assessments to Database</h3>
+        <!-- Notice the 'multiple' keyword added here to allow selecting multiple files -->
+        <input type="file" id="excel-file" accept=".xlsx, .xls, .csv" multiple />
+    </div>
+
+    <!-- Search Dashboard -->
+    <div class="search-container" id="search-section">
+        <input type="text" id="student-search-input" class="search-box" placeholder="Enter Roll Number or Name..." />
+        <button class="btn-search" onclick="searchStudentProfile()">Search Student Profile</button>
+    </div>
+
+    <!-- Download Buttons -->
+    <div class="action-container" id="action-container">
+        <button class="btn-action btn-pdf" onclick="window.print()">📥 Save Report as PDF</button>
+        <button class="btn-action btn-excel" onclick="exportAnalyticsToExcel()">📊 Download Analytics (Excel)</button>
+    </div>
+    
+    <!-- Overall Class KPIs -->
+    <div class="kpi-container" id="kpi-container">
+        <div class="kpi-card"><h3>Total Assessments</h3><p id="kpi-total">0</p></div>
+        <div class="kpi-card danger"><h3>Total Absences</h3><p id="kpi-absent">0</p></div>
+        <div class="kpi-card highlight"><h3>Historical Batch Avg</h3><p id="kpi-avg">0%</p></div>
+    </div>
+
+    <!-- INDIVIDUAL STUDENT VIEW -->
+    <div class="dashboard" id="student-view-container" style="display:none; max-width:1200px; margin: 0 auto 20px auto;">
+        <div class="card full-width">
+            <button class="btn-search" style="background-color: #7f8c8d; margin-bottom: 15px;" onclick="backToOverallDashboard()">← Back to Class Metrics</button>
+            
+            <div class="student-profile-card">
+                <div>
+                    <h2 id="stud-name" style="text-align:left; margin:0 0 5px 0; color:#2c3e50;">--</h2>
+                    <p style="margin:2px 0;"><strong>Roll Number:</strong> <span id="stud-roll">--</span> | <strong>Department:</strong> <span id="stud-dept">--</span></p>
+                </div>
+            </div>
+
+            <div class="student-kpi-row">
+                <div class="stud-kpi"><h4>Personal Average</h4><p id="stud-kpi-avg" style="color:#2980b9;">0%</p></div>
+                <div class="stud-kpi"><h4>Class Average</h4><p id="stud-kpi-classavg">0%</p></div>
+                <div class="stud-kpi"><h4>Class Rank</h4><p id="stud-kpi-rank" style="color:#27ae60;">0 / 0</p></div>
+            </div>
+            
+            <h3 style="margin-top:20px;">Comparative Timeline (Student vs Batch)</h3>
+            <canvas id="studentBarChart" style="max-height: 280px;"></canvas>
+            
+            <h3 style="margin-top:25px;">Detailed Assessment Ledger</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Assessment Date</th>
+                        <th>Student Score</th>
+                        <th>Class Avg Score</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="studentLedgerBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MASTER CLASS VIEW -->
+    <div class="dashboard" id="dashboard-container">
+        <div class="card full-width">
+            <h2>Average Percentage by Department</h2>
+            <canvas id="deptChart"></canvas>
+        </div>
+        <div class="card">
+            <h2>Overall Grade Distribution</h2>
+            <canvas id="distChart"></canvas>
+        </div>
+        <div class="card full-width">
+            <h2>Student Lists (Historical Averages)</h2>
+            <h3 style="color: #27ae60; border-bottom: 2px solid #2ecc71; padding-bottom: 5px; margin-top: 0;">Top Performers (Top 10)</h3>
+            <div class="scrollable-table" style="max-height: 250px;">
+                <table>
+                    <thead><tr><th>Rank</th><th>Roll No</th><th>Name</th><th>Department</th><th>Avg Score</th></tr></thead>
+                    <tbody id="topStudentsBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = "http://127.0.0.1:8000";
+        
+        let deptChartInstance = null;
+        let distChartInstance = null;
+        let studentChartInstance = null;
+        
+        let allDatabaseRecords = []; 
+        let dateAverages = {}; 
+        let studentRankings = [];
+        let globalBatchAvg = 0;
+        let globalExportData = [];
+
+        // Fetch data automatically on load
+        document.addEventListener("DOMContentLoaded", fetchDashboardData);
+
+        async function fetchDashboardData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/assessments/`);
+                if (!response.ok) throw new Error("Failed to fetch data");
+                allDatabaseRecords = await response.json();
+                
+                if (allDatabaseRecords.length > 0) {
+                    document.getElementById('search-section').style.display = 'flex';
+                    processBatchMetrics(allDatabaseRecords);
+                }
+            } catch (error) {
+                console.error("Error fetching database data:", error);
+            }
+        }
+
+        // Bulk Upload files to FastAPI Database
+        document.getElementById('excel-file').addEventListener('change', async function(e) {
+            const files = e.target.files;
+            if (files.length === 0) return;
+
+            const formData = new FormData();
+            for (let i = 0; i < files.length; i++) {
+                formData.append("files", files[i]);
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/upload-assessment/`, { method: "POST", body: formData });
+                const result = await response.json();
+                alert(result.message); 
+                fetchDashboardData(); // Refresh dashboard with new data
+            } catch (error) {
+                console.error("Upload failed:", error);
+                alert("Failed to upload files. Is your Python server running?");
+            }
+        });
+
+        function processBatchMetrics(data) {
+            let totalPresent = 0, totalAbsent = 0, totalScore = 0;
+            let deptStats = {};
+            let distribution = { "Above 80%": 0, "60% - 80%": 0, "40% - 60%": 0, "20% - 40%": 0, "Below 20%": 0 };
+            let studentAggregates = {};
+            let dateSums = {};
+            let dateCounts = {};
+
+            globalExportData = []; // Reset export data
+
+            data.forEach(row => {
+                let roll = row["Roll No"];
+                let score = row["Score"] || 0;
+                let date = row["Date"];
+                let dept = row["Department"];
+
+                // Date Aggregation for Benchmarking
+                if (!dateSums[date]) { dateSums[date] = 0; dateCounts[date] = 0; }
+
+                if (row["Status"] === "Absent") {
+                    totalAbsent++;
+                } else {
+                    totalPresent++;
+                    totalScore += score;
+                    
+                    dateSums[date] += score;
+                    dateCounts[date] += 1;
+
+                    // Distribution
+                    if (score > 80) distribution["Above 80%"]++;
+                    else if (score > 60) distribution["60% - 80%"]++;
+                    else if (score > 40) distribution["40% - 60%"]++;
+                    else if (score > 20) distribution["20% - 40%"]++;
+                    else distribution["Below 20%"]++;
+
+                    // Department Stats
+                    if (!deptStats[dept]) deptStats[dept] = { sum: 0, count: 0 };
+                    deptStats[dept].sum += score;
+                    deptStats[dept].count += 1;
+                }
+
+                // Student Aggregates for Ranking
+                if (!studentAggregates[roll]) {
+                    studentAggregates[roll] = { name: row["Name"], dept: dept, totalScore: 0, count: 0 };
+                }
+                if (row["Status"] !== "Absent") {
+                    studentAggregates[roll].totalScore += score;
+                    studentAggregates[roll].count += 1;
+                }
+            });
+
+            // Calculate Date Averages (Class benchmark per day)
+            dateAverages = {};
+            Object.keys(dateSums).forEach(d => {
+                dateAverages[d] = dateCounts[d] > 0 ? (dateSums[d] / dateCounts[d]).toFixed(1) : 0;
+            });
+
+            // Calculate Rankings
+            studentRankings = Object.keys(studentAggregates).map(roll => {
+                let s = studentAggregates[roll];
+                return {
+                    roll: roll,
+                    name: s.name,
+                    dept: s.dept,
+                    avg: s.count > 0 ? (s.totalScore / s.count) : 0
+                };
+            }).sort((a, b) => b.avg - a.avg);
+
+            globalBatchAvg = totalPresent > 0 ? (totalScore / totalPresent).toFixed(1) : 0;
+
+            // Prepare Export Data
+            studentRankings.forEach((st, idx) => {
+                globalExportData.push({
+                    "Rank": idx + 1,
+                    "Roll No": st.roll,
+                    "Name": st.name,
+                    "Department": st.dept,
+                    "Overall Average Score (%)": st.avg.toFixed(2)
+                });
+            });
+
+            // Update UI KPIs
+            document.getElementById('kpi-container').style.display = 'grid';
+            document.getElementById('dashboard-container').style.display = 'grid';
+            document.getElementById('action-container').style.display = 'flex';
+
+            document.getElementById('kpi-total').innerText = totalPresent;
+            document.getElementById('kpi-absent').innerText = totalAbsent;
+            document.getElementById('kpi-avg').innerText = globalBatchAvg + '%';
+
+            // Top Students Table
+            const topBody = document.getElementById('topStudentsBody');
+            topBody.innerHTML = '';
+            studentRankings.slice(0, 10).forEach((st, idx) => {
+                topBody.innerHTML += `<tr>
+                    <td>#${idx + 1}</td>
+                    <td>${st.roll}</td>
+                    <td>${st.name}</td>
+                    <td>${st.dept}</td>
+                    <td style="color:#27ae60; font-weight:bold;">${st.avg.toFixed(1)}%</td>
+                </tr>`;
+            });
+
+            // Charts
+            let deptLabels = [], deptAverages = [];
+            Object.keys(deptStats).sort((a,b) => (deptStats[b].sum/deptStats[b].count) - (deptStats[a].sum/deptStats[a].count)).forEach(d => {
+                deptLabels.push(d);
+                deptAverages.push((deptStats[d].sum / deptStats[d].count).toFixed(1));
+            });
+
+            if (deptChartInstance) deptChartInstance.destroy();
+            deptChartInstance = new Chart(document.getElementById('deptChart'), {
+                type: 'bar',
+                data: { labels: deptLabels, datasets: [{ label: 'Avg Score', data: deptAverages, backgroundColor: '#3498db', borderRadius: 4 }] },
+                options: { scales: { y: { beginAtZero: true, max: 100 } }, plugins: { legend: { display: false } } }
+            });
+
+            if (distChartInstance) distChartInstance.destroy();
+            distChartInstance = new Chart(document.getElementById('distChart'), {
+                type: 'doughnut',
+                data: { labels: Object.keys(distribution), datasets: [{ data: Object.values(distribution), backgroundColor: ['#2ecc71', '#3498db', '#f1c40f', '#e67e22', '#e74c3c'] }] },
+                options: { cutout: '60%', plugins: { legend: { position: 'bottom' } } }
+            });
+        }
+
+        function searchStudentProfile() {
+            let searchVal = document.getElementById('student-search-input').value.trim().toLowerCase();
+            if (!searchVal) return alert("Please type a valid identity value.");
+
+            // Find match in current database records
+            let studentHistory = allDatabaseRecords.filter(row => 
+                String(row["Roll No"]).toLowerCase().includes(searchVal) || 
+                String(row["Name"]).toLowerCase().includes(searchVal)
+            );
+
+            if (studentHistory.length === 0) return alert("No match found for that ID in the database.");
+            
+            // Sort history by date
+            studentHistory.sort((a, b) => new Date(a.Date) - new Date(b.Date));
+
+            document.getElementById('dashboard-container').style.display = 'none';
+            document.getElementById('kpi-container').style.display = 'none';
+            document.getElementById('student-view-container').style.display = 'grid';
+
+            let sample = studentHistory[0];
+            let rollID = String(sample["Roll No"]);
+            
+            document.getElementById('stud-name').innerText = sample["Name"];
+            document.getElementById('stud-roll').innerText = rollID;
+            document.getElementById('stud-dept').innerText = sample["Department"];
+
+            let rankIndex = studentRankings.findIndex(s => s.roll === rollID);
+            let personalAvg = rankIndex !== -1 ? studentRankings[rankIndex].avg.toFixed(1) : 0;
+            
+            document.getElementById('stud-kpi-avg').innerText = personalAvg + '%';
+            document.getElementById('stud-kpi-classavg').innerText = globalBatchAvg + '%';
+            document.getElementById('stud-kpi-rank').innerText = rankIndex !== -1 ? `${rankIndex + 1} / ${studentRankings.length}` : '-';
+
+            let ledgerBody = document.getElementById('studentLedgerBody');
+            ledgerBody.innerHTML = '';
+            
+            let chartLabels = [], chartScores = [], chartBatchAverages = [];
+
+            studentHistory.forEach(record => {
+                let isAbsent = record.Status === "Absent";
+                let numScore = isAbsent ? 0 : record.Score;
+                let batchAvgForCol = parseFloat(dateAverages[record.Date]) || 0;
+                
+                let rowClass = isAbsent ? 'class="absent-row"' : '';
+                
+                ledgerBody.innerHTML += `<tr ${rowClass}>
+                    <td>${record.Date}</td>
+                    <td style="font-weight:bold;">${isAbsent ? 'Absent' : numScore + '%'}</td>
+                    <td>${batchAvgForCol}%</td>
+                    <td>${isAbsent ? 'Absent' : 'Present'}</td>
+                </tr>`;
+
+                chartLabels.push(record.Date); 
+                chartScores.push(numScore);
+                chartBatchAverages.push(batchAvgForCol);
+            });
+
+            if (studentChartInstance) studentChartInstance.destroy();
+            studentChartInstance = new Chart(document.getElementById('studentBarChart'), {
+                type: 'bar',
+                data: {
+                    labels: chartLabels,
+                    datasets: [
+                        { type: 'line', label: 'Class Average', data: chartBatchAverages, borderColor: '#e74c3c', backgroundColor: '#e74c3c', borderWidth: 2, fill: false, tension: 0.3 },
+                        { type: 'bar', label: 'Student Score', data: chartScores, backgroundColor: '#3498db', borderRadius: 4 }
+                    ]
+                },
+                options: { scales: { y: { beginAtZero: true, max: 100 } }, interaction: { mode: 'index', intersect: false } }
+            });
+        }
+
+        function backToOverallDashboard() {
+            document.getElementById('student-view-container').style.display = 'none';
+            document.getElementById('dashboard-container').style.display = 'grid';
+            document.getElementById('kpi-container').style.display = 'grid';
+        }
+
+        function exportAnalyticsToExcel() {
+            if (globalExportData.length === 0) return alert("No data to export!");
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(globalExportData), "Assessment Rankings");
+            XLSX.writeFile(wb, "Student_Rankings_" + new Date().toISOString().split('T')[0] + ".xlsx");
+        }
+    </script>
+</body>
+</html>
